@@ -1,0 +1,28 @@
+# levelup — Cloudflare Worker (`levelup-api`) + D1 (`levelup-db`) + 정적 PWA(`public/`)
+# 배포 전: `wrangler d1 create levelup-db` 로 만든 database_id 를 아래에 넣으세요.
+name = "levelup-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/mcp"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "levelup-db"
+database_id = "00000000-0000-0000-0000-000000000000" # TODO: `wrangler d1 create levelup-db` 결과로 교체
+
+[triggers]
+crons = ["5 15 * * *"] # 00:05 KST — 전날 daily_digest 스냅샷
+
+[vars]
+APP_NAME = "levelup"
+APP_VERSION = "0.1.0"
+
+# 시크릿(Worker Secret, 저장소·채팅에 값 금지):
+#   wrangler secret put HUMAN_PASSCODE   # 사람 로그인 패스코드 (16자 이상 권장)
+#   wrangler secret put SESSION_SECRET   # 세션 쿠키 HMAC 키 (32바이트 랜덤 이상)
