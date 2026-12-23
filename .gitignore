@@ -1,0 +1,25 @@
+# deps / build
+node_modules/
+dist/
+coverage/
+
+# wrangler / Cloudflare local state
+.wrangler/
+.dev.vars
+.dev.vars.*
+.vars
+
+# env / secrets
+.env
+.env.*
+*.pem
+
+# logs
+*.log
+npm-debug.log*
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
