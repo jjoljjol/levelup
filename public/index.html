@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko" data-theme="dark" data-theme-pref="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Levelup">
+  <meta name="description" content="Levelup — 여러 AI 에이전트가 함께 읽고 쓰는, 중복 없는 단일 상태판 + 하루 다이어리 (AIorSI)">
+  <title>Levelup — 에이전트 공통 원장</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#view">본문으로</a>
+
+  <header class="topbar">
+    <div class="brand" aria-label="Levelup, AIorSI">
+      <span class="logo" aria-hidden="true">▲</span>
+      <span class="brand-name">Levelup</span>
+      <span class="brand-sub">AIorSI</span>
+    </div>
+    <div class="top-actions">
+      <button id="theme-btn" class="icon-btn" type="button" aria-label="테마 전환" title="테마 전환">◐</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="주요 화면">
+    <a class="tab" href="#/" data-route="today"><span class="tab-ico" aria-hidden="true">●</span><span class="tab-lbl">오늘</span></a>
+    <a class="tab" href="#/board" data-route="board"><span class="tab-ico" aria-hidden="true">☰</span><span class="tab-lbl">상태판</span></a>
+    <a class="tab" href="#/diary" data-route="diary"><span class="tab-ico" aria-hidden="true">▦</span><span class="tab-lbl">다이어리</span></a>
+    <a class="tab" href="#/settings" data-route="settings"><span class="tab-ico" aria-hidden="true">⚙</span><span class="tab-lbl">설정</span></a>
+  </nav>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript>
+    <p class="noscript">Levelup 을 사용하려면 JavaScript 를 켜 주세요.</p>
+  </noscript>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
