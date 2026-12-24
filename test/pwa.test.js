@@ -169,9 +169,12 @@ describe('정적 PWA (public/) · 설정 파일 · 브랜드 위생', () => {
       /\u006a\u0062\u0070\u0061\u0072\u006b\u0031\u0031\u0032\u0031/i,
       /\u0070\u0061\u0072\u006b\s*\u006a\u006f\u006e\u0067/i,
     ];
+    // 공개 데모 호스트(레포 About·공개 블로그에 이미 올라간 Workers 서브도메인)만 검사에서 제외하고,
+    // 그 밖의 개인 문자열은 계속 금지한다.
+    const publicDemoHost = /levelup-api\.[a-z0-9-]+\.workers\.dev/g;
     for (const f of files) {
       const rel = path.relative(ROOT, f);
-      const text = readFileSync(f, 'utf8');
+      const text = readFileSync(f, 'utf8').replace(publicDemoHost, 'levelup-api.<demo-host>.workers.dev');
       for (const re of banned) {
         assert.equal(re.test(text), false, `banned pattern ${re} in ${rel}`);
       }
