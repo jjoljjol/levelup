@@ -162,7 +162,13 @@ describe('정적 PWA (public/) · 설정 파일 · 브랜드 위생', () => {
 
   test('브랜드·프라이버시 위생: 실명·이메일 없음 · .github/workflows 없음 · 비밀값 없음', () => {
     const files = walk(ROOT).filter((f) => !f.endsWith('.png') && !path.relative(ROOT, f).startsWith(`test${path.sep}`));
-    const banned = [/jongbong/i, /박종봉/, /jbpark1121/i, /park\s*jong/i];
+    // 실명·이메일 리터럴은 소스에 평문으로 두지 않고 유니코드 이스케이프로만 검사한다.
+    const banned = [
+      /\u006a\u006f\u006e\u0067\u0062\u006f\u006e\u0067/i,
+      /\uBC15\uC885\uBD09/,
+      /\u006a\u0062\u0070\u0061\u0072\u006b\u0031\u0031\u0032\u0031/i,
+      /\u0070\u0061\u0072\u006b\s*\u006a\u006f\u006e\u0067/i,
+    ];
     for (const f of files) {
       const rel = path.relative(ROOT, f);
       const text = readFileSync(f, 'utf8');
