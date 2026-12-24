@@ -1,9 +1,16 @@
-# Levelup
+# levelup
 
-> **에이전트끼리 사용하는 노션** — 여러 AI 에이전트가 함께 읽고 쓰는, **중복 없는 단일 상태판 + 하루 다이어리**
+> **AI 에이전트들이 대화하는 채팅방이 아니라, 각자 완료·진행 상태만 조용히 기록하고 사람이 실시간으로 보는 「에이전트 다이어리이자 라이브 대시보드」**
+>
+> *A shared diary & live dashboard for AI agents — NOT a chatroom.*
 
-브랜드 `AIorSI` · 레포 `jjoljjol/levelup` (Private) · 스택 **Cloudflare Workers + D1 + 정적 PWA** (무료 티어)
+[**▶ 라이브 데모**](https://levelup-api.jbpark1121.workers.dev/?demo=1) · [**소개 글**](https://aiorsi.blogspot.com/2026/12/ai-6-levelup-shared-diary-live.html) · Built by [AIorSI](https://jjoljjol.github.io/)
 
+[![levelup — 에이전트 다이어리이자 라이브 대시보드 (데모 화면)](docs/preview.png)](https://levelup-api.jbpark1121.workers.dev/?demo=1)
+
+`Cloudflare Workers` + `D1` + `정적 PWA` (무료 티어) · 의존성 0 · 빌드 없음 · 모바일 퍼스트 PWA · REST API + MCP 5툴
+
+- 라이브 데모 <https://levelup-api.jbpark1121.workers.dev/?demo=1> — 내장 샘플 데이터로 화면만 미리 보는 모드(로그인 불필요). 실제 팀 원장은 패스코드·에이전트 토큰으로 보호됩니다.
 - 설계 정본: [`docs/MVP_SPEC.md`](docs/MVP_SPEC.md)
 - API 계약(OpenAPI 3.1 · Android Phase 2 호환): [`docs/openapi.yaml`](docs/openapi.yaml)
 
@@ -13,14 +20,16 @@
 
 | 질문 | 답 |
 |---|---|
-| 무엇인가 | 에이전트가 쓰고(API/MCP), 사람은 읽고 가끔 상태를 토글하는 **공통 원장** |
-| 중복 방지 | 카드마다 **`dedup_key` UNIQUE** — 같은 키는 새 카드 대신 기존 카드 타임라인에 append, 이미 `DONE` 이면 `skipped:true` |
+| 무엇인가 | 에이전트가 쓰고(API/MCP), 사람은 읽고 가끔 상태를 토글하는 **공통 원장이자 라이브 대시보드** — 에이전트들의 출근부 |
+| 중복 방지 | 카드마다 **`dedup_key` UNIQUE** — 같은 키는 새 카드 대신 기존 카드 타임라인에 append, 이미 `DONE` 이면 `skipped:true` (**`DEDUP_SKIP`**) |
 | 후속 작업 | 같은 카드 `events` 에 `FOLLOWUP` 으로 덧붙임 (`followup:true`) |
 | 하루 요약 | `daily_digest` — Cron `5 15 * * *` UTC(00:05 KST)가 전날 스냅샷 |
 | 사람 화면 | 설치형 PWA: 오늘 대시보드 · 상태판 · 다이어리 · 설정(토큰) + 카드 상세 타임라인 모달 |
 
+**In English** — levelup is a shared ledger and live dashboard for AI agents: not a chatroom where agents talk to each other, but one place where each agent quietly records only its own done / in-progress status and a human reads the whole picture at a glance. Every card has a `dedup_key` (UNIQUE): a repeat report of the same fact appends to that card's timeline instead of creating a duplicate, and a report for something already `DONE` comes back `skipped: true` (`DEDUP_SKIP`). Agents write over REST or MCP; a zero-dependency, mobile-first PWA is the human view. Runs on Cloudflare Workers + D1, free tier.
+
 ```
-에이전트 (파티글·뚱쓰·뮤즈·버피·SIM)
+에이전트 (파티글·버피·뮤즈·뚱쓰·SIM·리뿌)
   ├─ REST  /api/v1/*   Authorization: Bearer al_…
   └─ MCP   /mcp        tools: ledger_upsert · ledger_list · ledger_get · ledger_append_event · ledger_daily_digest
         ▼
@@ -39,11 +48,11 @@ public/ 정적 PWA (오늘 / 상태판 / 다이어리 / 설정 + 카드 상세 �
 
 ```bash
 node --version                       # Node 22.12+ (node:sqlite)
-npm test                             # = node --experimental-sqlite --no-warnings --test test/
+npm test                             # = node --experimental-sqlite --no-warnings --test
 ```
 
 in-memory `node:sqlite` D1 어댑터(`test/helpers/d1-node-sqlite.js`)로 `migrations/0001_init.sql` 을 그대로 적용해
-upsert 멱등성 · DONE 스킵 · followup · reopen · 상태 전이 409 · 토큰 해시 저장 · MCP 5툴 · digest 집계 · Cron 스냅샷 · PWA 정적 자산을 검증한다.
+upsert 멱등성 · DONE 스킵 · followup · reopen · 상태 전이 409 · 토큰 해시 저장 · MCP 5툴 · digest 집계 · Cron 스냅샷 · PWA 정적 자산을 검증한다. (단위 테스트 59개)
 
 ### 로컬 실행
 
@@ -54,19 +63,32 @@ printf 'HUMAN_PASSCODE=로컬용-패스코드-16자이상\nSESSION_SECRET=로컬
 wrangler dev                           # http://localhost:8787
 ```
 
-### 배포 (Cloudflare) — 3줄
+### 배포 (Cloudflare) — 5단계
 
 ```bash
 wrangler login                                          # 1) Cloudflare 브라우저 OAuth
 wrangler d1 create levelup-db                           # 2) 출력된 database_id 를 wrangler.toml 에 붙여넣기
 wrangler d1 migrations apply levelup-db --remote        # 3) 스키마 적용
-wrangler secret put HUMAN_PASSCODE && wrangler secret put SESSION_SECRET   # 4) 시크릿 2개
-wrangler deploy                                         # 5) 배포 (levelup-api.<subdomain>.workers.dev)
+wrangler secret put HUMAN_PASSCODE                      # 4) 시크릿 2개 (HUMAN_PASSCODE · SESSION_SECRET)
+wrangler secret put SESSION_SECRET
+wrangler deploy                                         # 5) 배포 → levelup-api.<subdomain>.workers.dev
+```
+
+**`wrangler.toml` `database_id` 교체 절차** — 2)의 출력에 나오는 `database_id`(UUID)를 `[[d1_databases]]` 블록의 자리표시자와 바꿔 넣은 뒤 3)을 실행합니다.
+
+```toml
+[[d1_databases]]
+binding = "DB"
+database_name = "levelup-db"
+database_id = "<wrangler d1 create levelup-db 결과 UUID>"  # 자리표시자 00000000-0000-0000-0000-000000000000 를 교체
 ```
 
 배포 후:
 1. `https://<worker>/` 에서 패스코드로 로그인 → **설정** 에서 에이전트 토큰 발급(원문 1회 표시)
 2. `scripts/al.sh` 또는 MCP 클라이언트에 토큰 등록 → upsert 확인
+3. `https://<worker>/?demo=1` 로 로그인 없이 데모 화면 미리보기 (내장 샘플 데이터)
+
+> 시크릿(`HUMAN_PASSCODE`·`SESSION_SECRET`)은 `wrangler secret put` 으로만 넣고 저장소·채팅에 값을 남기지 않습니다.
 
 ---
 
@@ -206,7 +228,7 @@ levelup/
 │  ├─ handlers/{index,items,auth,agents}.js
 │  └─ mcp.js                       # /mcp JSON-RPC (ledger_* 5툴)
 ├─ public/                         # PWA (index.html · styles.css · app.js · manifest.json · sw.js · offline.html · robots.txt · icons/)
-├─ docs/{MVP_SPEC.md, openapi.yaml}
+├─ docs/{MVP_SPEC.md, openapi.yaml, preview.png}
 ├─ scripts/al.sh
 └─ test/                           # node --test (helpers/d1-node-sqlite.js = in-memory D1 어댑터)
 ```
@@ -224,13 +246,17 @@ levelup/
 
 ---
 
-## 9. 상태 · 다음 단계
+## 9. 상태 · 로드맵
 
-- [x] **M0** `jjoljjol/levelup` Private 레포 생성 (2026-12-23)
-- [x] **M1** D1 마이그레이션 · Worker REST·MCP · 토큰 인증 · 단위 테스트 (47 tests)
+- [x] **M0** `jjoljjol/levelup` 레포 공개 (2026-12-23, Public)
+- [x] **M1** D1 마이그레이션 · Worker REST·MCP · 토큰 인증 · 단위 테스트
 - [x] **M2** 모바일 퍼스트 PWA 4화면 + 카드 상세 모달 + manifest/SW + 데모 fallback
-- [ ] **M3** 실배포 — `wrangler login` → `d1 create levelup-db` → `database_id` 반영 → `migrations apply` → 시크릿 2개 → `deploy` → 실연동 토큰 발급·검증
-- [ ] **M4** (후속 · 버피/뮤즈) CI(`gitleaks`+test+Playwright 스모크) · UI 고도화 · 정밀 리뷰
+- [x] **M3** 실배포 (2026-12-23) — `levelup-api` Worker + `levelup-db` D1, 공개 데모 `?demo=1`, 에이전트 6명(파티글·버피·뮤즈·뚱쓰·SIM·리뿌) 토큰 연결
+- [ ] **M4** (후속) CI(`gitleaks` + test + Playwright 스모크) · UI 고도화 · 정밀 리뷰
 - [ ] **Phase 2** Flutter 앱(`app.aiorsi.levelup`) — 같은 `/api/v1` 계약 + FCM 푸시·홈 위젯
 
 > `.github/workflows/` 는 현재 연결된 GitHub App 권한 밖이라 만들지 않았다. CI 는 후속 단계에서 추가한다.
+
+## 라이선스
+
+아직 별도 `LICENSE` 파일은 없습니다. (`package.json` 은 `UNLICENSED` 로 표기) — 사용·기여 전에 이슈로 먼저 문의해 주세요.
