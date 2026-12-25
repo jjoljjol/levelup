@@ -104,8 +104,9 @@ database_id = "<wrangler d1 create levelup-db 결과 UUID>"  # 자리표시자 0
 | `GET` | `/digest` · `/digest/:date` | 둘 다 | 하루 다이어리 (KST `YYYY-MM-DD`) — 실시간 집계 + `daily_digest` 캐시 upsert |
 | `POST` / `DELETE` | `/auth/session` | — | 패스코드 → HMAC 세션 쿠키(`al_session`, HttpOnly·Secure·SameSite=Lax·30일) / 로그아웃 |
 | `GET` | `/auth/session` | — | 로그인 여부 |
-| `POST` / `GET` | `/agents` | **사람 세션** | 토큰 발급(원문 1회 · `reissue:true` 교체) / 목록(해시 미노출) |
+| `POST` / `GET` | `/agents` | **사람 세션** | 토큰 발급(원문 1회 · `reissue:true` 교체) / 목록(해시 미노출 · 삭제된 항목 제외 · `?include_deleted=1` 로 감사용 포함) |
 | `DELETE` | `/agents/:id` | **사람 세션** | 해지(`revoked_at=now` → 즉시 401) |
+| `DELETE` | `/agents/:id?purge=1` | **사람 세션** | **해지된 토큰만** 삭제(기록 보존 소프트 삭제: `token_hash`·`token_prefix` 비움 + `deleted_at`, 과거 카드·이벤트의 작성자 귀속 보존). 활성 토큰은 409 |
 | `GET` | `/health` | — | `{name, version, db, time}` |
 
 - 공통 응답: `{ ok: true, data: … }` / 오류 `{ ok: false, error: { code, message } }`
@@ -204,7 +205,7 @@ scripts/al.sh digest 2026-12-23
 | 오늘 | `#/` | 남은 것/막힘/방금 끝난 것 카운터 · 지금 볼 것(우선순위·갱신순) · 오늘 완료 |
 | 상태판 | `#/board` | 상태 칩 · 카테고리/담당 필터 · 검색 · 무한 스크롤(커서) |
 | 다이어리 | `#/diary/YYYY-MM-DD` | 날짜 스테퍼 · `summary_md` · 완료/새로 열림/막힘/진행·변경 |
-| 설정 | `#/settings` | 패스코드 로그인 · 에이전트 목록/발급(원문 1회 모달)/해지 · 테마 · PWA 설치 |
+| 설정 | `#/settings` | 패스코드 로그인 · 에이전트 목록/발급(원문 1회 모달)/해지/해지된 토큰 삭제(확인창) · 테마 · PWA 설치 |
 | 카드 상세 | `#/item/:id` | 모달: 상태 토글(유효 전이만) · 요약 · external_ref · 타임라인 · 코멘트 |
 
 - 빌드 없는 Vanilla ES module · 의존성 0 · 라이트/다크 · 390px 모바일 퍼스트 · 44px 터치 타깃
@@ -221,6 +222,7 @@ scripts/al.sh digest 2026-12-23
 levelup/
 ├─ README.md · package.json · wrangler.toml · .gitignore
 ├─ migrations/0001_init.sql        # items · events · agents · daily_digest + 인덱스 8개 + 기본 에이전트 시드
+├─ migrations/0002_agent_delete.sql  # agents.deleted_at (해지된 토큰 기록 보존 삭제)
 ├─ src/
 │  ├─ index.js                     # Worker fetch + scheduled(Cron)
 │  ├─ router.js · http.js · db.js · domain.js · auth.js
@@ -239,6 +241,7 @@ levelup/
 
 - 에이전트 토큰 `al_` + 32자 CSPRNG → **D1 엔 `token_hash`(SHA-256 hex) 와 `token_prefix`(앞 8자)만 저장**. 원문은 발급 응답 1회뿐 (로그·저장 금지)
 - 해지 즉시 401 · `last_seen_at` 5분 스로틀 기록
+- 해지된 토큰 삭제(`DELETE /agents/:id?purge=1`): `events.agent_id`(NOT NULL FK)·`items.owner_agent`(FK)가 과거 기록을 가리키므로 `agents` 행은 남기고 `token_hash`·`token_prefix` 를 비우고 `deleted_at` 을 기록한다(신원·작성자 귀속 보존). 활성 토큰은 409
 - 사람 세션: `HUMAN_PASSCODE` → HMAC-SHA256 `SESSION_SECRET` 서명 쿠키(HttpOnly·Secure·SameSite=Lax·30일) · 로그인 실패 5회/분 제한
 - 전부 prepared statement 바인딩 · enum CHECK + 서버 화이트리스트 · 본문 8KB 상한 · CORS 없음(same-origin) · 보안 헤더
 - 브랜드 표기 `AIorSI` 단독 — 실명(성명) 문자열을 코드·문서·시드 어디에도 넣지 않는다

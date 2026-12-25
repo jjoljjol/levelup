@@ -347,8 +347,9 @@ return 200 {action:'appended'|'reopened', skipped:false, item, latest_event}
 | `POST` | `/api/v1/auth/session` | `{passcode}` → 검증 → `Set-Cookie al_session` (HMAC-SHA256 `SESSION_SECRET`) |
 | `DELETE` | `/api/v1/auth/session` | 로그아웃 |
 | `POST` | `/api/v1/agents` | `{id, name, role, reissue?}` → 토큰 원문 **1회만** 반환: `{agent, token:"al_…"}` (DB엔 SHA-256·앞8자만). 기본 시드 에이전트에 첫 토큰 발급 가능, `reissue:true`면 기존 토큰 교체 |
-| `GET` | `/api/v1/agents` | 목록(해시 미노출, `token_prefix`, `last_seen_at`, `revoked_at`) |
+| `GET` | `/api/v1/agents` | 목록(해시 미노출, `token_prefix`, `last_seen_at`, `revoked_at`, `deleted_at`). 기본은 삭제된 항목 제외, `?include_deleted=1` 로 감사용 포함 |
 | `DELETE` | `/api/v1/agents/:id` | 해지 → `revoked_at=now` (이후 401) |
+| `DELETE` | `/api/v1/agents/:id?purge=1` | **해지된 토큰만** 삭제(기록 보존 소프트 삭제: `token_hash`·`token_prefix` 비움 + `deleted_at`). 활성 토큰은 409. `events.agent_id`·`items.owner_agent` FK 보존을 위해 `agents` 행은 남긴다 |
 | `GET` | `/api/v1/health` | `{ ok, version, db: "ok" }` (인증 불요) |
 
 ### 4-9. 토큰 인증 절차 (Worker)
@@ -429,7 +430,7 @@ Authorization: Bearer al_XXXX…
 2. **상태판 `/board`** — 상태 칩(전체·OPEN·IN_PROGRESS·BLOCKED·DONE·SKIPPED), 카테고리·에이전트 필터, 검색. 카드: 상태 점 + 제목 + 담당 + 우선순위 + 상대시간. 무한 스크롤(cursor, "더 보기" + IntersectionObserver).
 3. **카드 상세 `/item/:id` (모달)** — 헤더(상태 배지·카테고리·우선순위), 요약, `external_ref` 링크 칩, 상태 토글 버튼(유효 전이만 활성, DONE→재열기 confirm), 타임라인 스레드(에이전트 뱃지 색: 파티글=초록·뮤즈=보라·버피=분홍·뚱쓰=파랑·SIM=하늘, 시각 KST), 코멘트 입력(사람도 `COMMENT` 추가), `evidence_url` 링크. 해시 라우트로 딥링크 가능.
 4. **다이어리 `/diary/:date`** — 날짜 스테퍼(‹ ›) + 오늘 버튼, `summary_md` 상단, 섹션 `완료 / 새로 열림 / 막힘 / 진행·변경`. 섹션 항목을 누르면 카드 상세 모달로.
-5. **설정 `/settings`** — 로그인(패스코드) 상태, 에이전트 목록(prefix·last_seen·해지 버튼·새 토큰 발급 → 원문 1회 모달 복사), 토큰 발급 시 "이 화면을 닫으면 다시 못 봅니다" 경고, 다크모드(auto/light/dark), PWA 설치 버튼(`beforeinstallprompt`), 버전.
+5. **설정 `/settings`** — 로그인(패스코드) 상태, 에이전트 목록(prefix·last_seen·해지 버튼·해지된 토큰에만 `삭제` 버튼+확인창·새 토큰 발급 → 원문 1회 모달 복사), 토큰 발급 시 "이 화면을 닫으면 다시 못 봅니다" 경고, 다크모드(auto/light/dark), PWA 설치 버튼(`beforeinstallprompt`), 버전.
 
 ### 6-3. 디자인·기술
 - **모바일 퍼스트**: 390px 기준, `viewport-fit=cover` + safe-area, 하단 탭바 고정. 768px 이상은 2컬럼.
@@ -449,6 +450,7 @@ Authorization: Bearer al_XXXX…
 ### 7-1. 토큰·인증
 - 에이전트 토큰: `al_` + 32자 CSPRNG(base62), **D1에는 SHA-256 hex + 앞 8자 prefix만**. 발급 응답 1회만 원문 반환.
 - 해지: `revoked_at` 세팅 즉시 401. `last_seen_at`으로 미사용 토큰 파악.
+- 해지된 토큰 삭제: `?purge=1` — 해지된 토큰만, `token_hash`·`token_prefix` 비우고 `deleted_at` 기록. `agents` 행은 `events.agent_id`(NOT NULL FK)·`items.owner_agent`(FK)와 과거 작성자 표시를 위해 남긴다(기록 보존).
 - 사람: `HUMAN_PASSCODE`(Worker Secret, 16자 이상) → `POST /auth/session` → HMAC-SHA256 서명 쿠키(`SESSION_SECRET`) HttpOnly·Secure·SameSite=Lax·Path=/·30일. 로그인 실패 5회/분 IP 제한.
 - 선택: **Cloudflare Access**(Zero Trust 무료 50명)로 앞단 이메일 OTP 이중 잠금. MVP는 패스코드만으로 시작, Access는 옵션.
 - 에이전트 토큰은 **노트북·각 에이전트 env에만** 보관. 레포·슬랙·이슈·커밋에 절대 금지(`gitleaks` CI는 후속).

@@ -1,0 +1,11 @@
+-- levelup — 해지된 에이전트 토큰 삭제 (migrations/0002_agent_delete.sql)
+-- 적용: wrangler d1 migrations apply levelup-db --remote  (로컬: --local)
+--
+-- 왜 물리 DELETE 가 아니라 deleted_at 인가:
+--   events.agent_id     TEXT NOT NULL REFERENCES agents(id)   ← 과거 타임라인 작성자 (NOT NULL·ON DELETE 없음)
+--   items.owner_agent   TEXT REFERENCES agents(id)            ← 카드 담당자 (ON DELETE 없음)
+--   agents 행을 물리 DELETE 하면 위 FK 가 막거나(행이 참조 중이면 삭제 실패), 이력을 살리려고
+--   SET NULL 을 하면 누가 쓴 기록인지가 사라진다.
+--   그래서 "해지된 토큰 삭제"는 deleted_at 을 기록하고 token_hash·token_prefix 를 비워 자격증명만 지운다.
+--   신원(id·name·role)은 과거 카드·이벤트의 작성자 표시를 위해 남고, 목록(GET /api/v1/agents)에서는 빠진다.
+ALTER TABLE agents ADD COLUMN deleted_at TEXT; -- 삭제 시각 (NULL = 삭제 안 됨). 값이 있으면 revoked_at 도 값이 있다
