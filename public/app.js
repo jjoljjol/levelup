@@ -376,13 +376,18 @@ function demoRequest(method, path, body) {
 
   if (p === '/api/v1/agents') {
     needAuth();
-    if (method === 'GET') return Promise.resolve(ok({ agents: Object.values(store.agents) }));
+    if (method === 'GET') {
+      const all = Object.values(store.agents);
+      const includeDeleted = q.include_deleted === '1' || q.include_deleted === 'true';
+      return Promise.resolve(ok({ agents: includeDeleted ? all : all.filter((a) => !a.deleted_at) }));
+    }
     if (method === 'POST') {
       const id = String(body?.id || '').trim();
       if (!/^[a-z0-9][a-z0-9_-]{1,30}$/.test(id) || ['human', 'system'].includes(id)) {
         throw new ApiError(400, 'validation_error', 'id 는 소문자·숫자·_·- 로 2~31자 (human/system 제외)');
       }
       const ex = store.agents[id];
+      if (ex && ex.deleted_at) throw new ApiError(409, 'conflict', '삭제된 에이전트입니다. 새 id 로 발급하세요.');
       if (ex && ex.revoked_at) throw new ApiError(409, 'conflict', '해지된 에이전트입니다.');
       if (ex && ex.has_token && !body.reissue) throw new ApiError(409, 'conflict', '이미 활성 토큰이 있습니다. reissue:true 로 교체하세요.');
       const token = 'al_demo' + Math.random().toString(36).slice(2).padEnd(28, 'x').slice(0, 28);
@@ -398,7 +403,14 @@ function demoRequest(method, path, body) {
   if (agentDel && method === 'DELETE') {
     needAuth();
     const a = store.agents[agentDel[1]];
-    if (!a) throw new ApiError(404, 'not_found', '에이전트를 찾을 수 없습니다.');
+    if (!a || a.deleted_at) throw new ApiError(404, 'not_found', '에이전트를 찾을 수 없습니다.');
+    if (q.purge === '1' || q.purge === 'true') {
+      if (!a.revoked_at) throw new ApiError(409, 'conflict', '해지된 토큰만 삭제할 수 있습니다. 먼저 해지하세요.');
+      // 데모도 실제 API 와 같게 기록 보존 삭제: 자격증명만 지우고 신원은 과거 이력 표시용으로 남긴다.
+      a.token_hash = null; a.has_token = false; a.token_prefix = '';
+      a.deleted_at = new Date().toISOString();
+      return Promise.resolve(ok({ agent: a, notice: '해지된 토큰을 삭제했습니다. 과거 카드·이벤트의 작성자 기록은 그대로 보존됩니다.' }));
+    }
     a.revoked_at = new Date().toISOString();
     return Promise.resolve(ok({ agent: a }));
   }
@@ -969,13 +981,33 @@ async function renderSettings(view) {
           } catch (err) { toast(err.message || '해지 실패', 'error'); }
         },
       }, revoked ? '해지됨' : '해지');
+      const actions = el('div', { class: 'row agent-actions' }, revokeBtn);
+      if (revoked) {
+        const purgeBtn = el('button', {
+          class: 'btn btn-danger btn-sm', type: 'button',
+          onclick: async () => {
+            if (!confirm(`해지된 ${a.name}(${a.id}) 토큰을 삭제할까요?\n\n삭제하면 토큰 목록에서 사라지고 이 토큰은 되살릴 수 없습니다.\n과거 카드·이벤트의 작성자 기록은 그대로 남습니다.`)) return;
+            purgeBtn.disabled = true;
+            try {
+              await request('DELETE', `/api/v1/agents/${encodeURIComponent(a.id)}?purge=1`);
+              toast(`삭제 완료: ${a.id}`);
+              state.agents = [];
+              renderRoute();
+            } catch (err) {
+              purgeBtn.disabled = false;
+              toast(err.message || '삭제 실패', 'error');
+            }
+          },
+        }, '삭제');
+        actions.append(purgeBtn);
+      }
       agentList.append(el('div', { class: `agent-row ${revoked ? 'revoked' : ''}` },
         el('div', { class: 'agent-main' },
           el('div', { class: 'agent-name' }, el('strong', { text: a.name }), el('span', { class: 'muted', text: ` ${a.id}` })),
           el('div', { class: 'muted small', text: a.role || '' }),
           el('div', { class: 'mono small' }, a.has_token ? `토큰 ${a.token_prefix}…` : '토큰 미발급', a.last_seen_at ? ` · 최근 사용 ${relTime(a.last_seen_at)}` : ''),
         ),
-        revokeBtn,
+        actions,
       ));
     });
 

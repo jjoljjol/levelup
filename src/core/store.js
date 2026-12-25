@@ -13,7 +13,7 @@ export async function getItemRowByKey(db, dedupKey) {
 }
 
 export async function assertAgentExists(db, id) {
-  const row = await first(db, 'SELECT id FROM agents WHERE id = ?', id);
+  const row = await first(db, 'SELECT id FROM agents WHERE id = ? AND deleted_at IS NULL', id);
   if (!row) throw new HttpError(400, 'validation_error', `owner_agent '${id}' 는 등록된 에이전트가 아닙니다.`);
   return id;
 }

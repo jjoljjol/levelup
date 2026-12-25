@@ -373,7 +373,13 @@ paths:
     get:
       tags: [agents]
       operationId: listAgents
-      summary: 에이전트 목록 (사람 세션 전용 · 해시 미노출)
+      summary: 에이전트 목록 (사람 세션 전용 · 해시 미노출 · 삭제된 항목 제외)
+      parameters:
+        - name: include_deleted
+          in: query
+          required: false
+          schema: { type: string, enum: ['1', 'true'] }
+          description: 해지된 뒤 삭제된 에이전트(deleted_at 값 있음)도 감사용으로 포함
       responses:
         '200':
           description: 목록
@@ -426,16 +432,27 @@ paths:
   /api/v1/agents/{id}:
     delete:
       tags: [agents]
-      operationId: revokeAgent
-      summary: 토큰 해지 (revoked_at=now → 이후 401)
+      operationId: deleteAgent
+      summary: 토큰 해지(기본) · 해지된 토큰 삭제(?purge=1)
+      description: |
+        기본 호출은 토큰을 해지한다(`revoked_at=now` → 이후 401).
+        `?purge=1` 이면 **이미 해지된 토큰만** 삭제한다: `token_hash`·`token_prefix` 를 비우고 `deleted_at` 을 기록한다.
+        `agents` 행은 물리 DELETE 하지 않는다 — `events.agent_id`(NOT NULL FK)·`items.owner_agent`(FK)가 과거 기록을 가리키므로
+        신원(id·name·role)을 남겨 작성자 귀속과 이력을 보존한다. 삭제된 항목은 기본 목록에서 빠진다.
+        활성(미해지) 토큰은 409 로 거부된다.
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
+        - name: purge
+          in: query
+          required: false
+          schema: { type: string, enum: ['1', 'true'] }
+          description: '해지된 토큰 삭제(기록 보존 소프트 삭제). 생략하면 해지'
       responses:
         '200':
-          description: 해지됨
+          description: 해지됨(기본) 또는 해지된 토큰 삭제됨(purge=1) — `agent` 에 `revoked_at`·`deleted_at`
           content:
             application/json:
               schema:
@@ -450,6 +467,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/v1/health:
     get:
@@ -592,6 +610,7 @@ components:
         created_at: { type: string, format: date-time }
         last_seen_at: { type: [string, 'null'], format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
+        deleted_at: { type: [string, 'null'], format: date-time, description: '해지된 토큰 삭제 시각(기록 보존 소프트 삭제). NULL 이면 삭제 안 됨' }
 
     Error:
       type: object
